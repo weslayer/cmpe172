@@ -23,15 +23,16 @@ public class NotificationGateway {
     }
 
     // Never throws: the caller has already committed, so a lost notification must not fail its request.
-    public void send(NotificationRequest notification) {
+    // Returns whether the service accepted it (a repeated key counts), for callers that retry later.
+    public boolean send(NotificationRequest notification) {
         String key = notification.idempotencyKey();
         for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
                 http.post().uri("/mock/notifications").body(notification).retrieve().toBodilessEntity();
-                return;
+                return true;
             } catch (HttpClientErrorException ex) {
                 log.error("Notification {} rejected with {}, not retrying", key, ex.getStatusCode());
-                return;
+                return false;
             } catch (RuntimeException ex) {
                 log.warn("Notification {} failed on attempt {}/{}: {}", key, attempt, MAX_ATTEMPTS,
                         NestedExceptionUtils.getMostSpecificCause(ex).toString());
@@ -41,6 +42,7 @@ public class NotificationGateway {
             }
         }
         log.error("Gave up on notification {}; the booking change still stands", key);
+        return false;
     }
 
     // False if interrupted: stop retrying and keep the interrupt for the caller.

@@ -63,6 +63,22 @@ public class AppointmentRepository {
                 Map.of("id", providerId), DTO);
     }
 
+    // Rentals due back within a day that have not had their return notice yet, soonest first.
+    public List<AppointmentDto> findReturnsDue(int limit) {
+        return jdbc.query(SELECT_DTO + """
+                WHERE a.status = 'BOOKED'
+                  AND a.return_notice_sent_at IS NULL
+                  AND s.ends_at > now()
+                  AND s.ends_at <= now() + INTERVAL '24 hours'
+                ORDER BY s.ends_at, a.id
+                LIMIT :limit
+                """, Map.of("limit", limit), DTO);
+    }
+
+    public void markReturnNoticeSent(long id) {
+        jdbc.update("UPDATE appointments SET return_notice_sent_at = now() WHERE id = :id", Map.of("id", id));
+    }
+
     public boolean existsBooked(long slotId) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM appointments WHERE availability_slot_id = :id AND status = 'BOOKED')

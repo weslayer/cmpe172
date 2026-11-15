@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 // Real Postgres, rolled back after each test. Seed: appointment 1 books slot 1 (upcoming),
@@ -19,6 +20,9 @@ class AppointmentRepositoryTest {
 
     @Autowired
     private AppointmentRepository repository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void partialUniqueIndexRejectsASecondBookingForTheSameSlot() {
@@ -46,5 +50,27 @@ class AppointmentRepositoryTest {
                 .extracting(AppointmentDto::status, AppointmentDto::customerEmail)
                 .containsExactly(tuple("COMPLETED", "customer@example.com"), tuple("BOOKED", "customer@example.com"));
         assertThat(repository.findByProvider(99)).isEmpty();
+    }
+
+    @Test
+    void returnsDueAreBookedRentalsEndingWithinADayWithoutANoticeYet() {
+        long dueLater = bookSlotEndingIn("2 hours");
+        long dueFirst = bookSlotEndingIn("1 hour");
+        bookSlotEndingIn("30 hours");
+        repository.markReturnNoticeSent(bookSlotEndingIn("3 hours"));
+        repository.markCancelled(bookSlotEndingIn("4 hours"));
+
+        assertThat(repository.findReturnsDue(10)).extracting(AppointmentDto::appointmentId)
+                .containsExactly(dueFirst, dueLater);
+        assertThat(repository.findReturnsDue(1)).extracting(AppointmentDto::appointmentId).containsExactly(dueFirst);
+    }
+
+    private long bookSlotEndingIn(String interval) {
+        long slotId = jdbc.queryForObject("""
+                INSERT INTO availability_slots (service_id, starts_at, ends_at)
+                VALUES (1, now() - INTERVAL '1 day', now() + CAST(? AS INTERVAL))
+                RETURNING id
+                """, Long.class, interval);
+        return repository.insertBooked(slotId, 1);
     }
 }

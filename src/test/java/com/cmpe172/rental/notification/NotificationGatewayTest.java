@@ -1,6 +1,6 @@
 package com.cmpe172.rental.notification;
 
-import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.ExpectedCount.times;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
@@ -39,7 +39,7 @@ class NotificationGatewayTest {
                 .andExpect(jsonPath("$.idempotencyKey").value(KEY))
                 .andRespond(withAccepted());
 
-        gateway.send(NOTICE);
+        assertThat(gateway.send(NOTICE)).isTrue();
         server.verify();
     }
 
@@ -52,7 +52,7 @@ class NotificationGatewayTest {
         server.expect(requestTo(URL)).andExpect(jsonPath("$.idempotencyKey").value(KEY))
                 .andRespond(withAccepted());
 
-        gateway.send(NOTICE);
+        assertThat(gateway.send(NOTICE)).isTrue();
         server.verify();
     }
 
@@ -60,7 +60,7 @@ class NotificationGatewayTest {
     void fallsBackWithoutThrowingWhenTheNotifierStaysDown() {
         server.expect(times(3), requestTo(URL)).andRespond(withServiceUnavailable());
 
-        assertThatCode(() -> gateway.send(NOTICE)).doesNotThrowAnyException();
+        assertThat(gateway.send(NOTICE)).isFalse();
         server.verify();
     }
 
@@ -68,7 +68,7 @@ class NotificationGatewayTest {
     void doesNotRetryARejectedNotification() {
         server.expect(once(), requestTo(URL)).andRespond(withBadRequest());
 
-        assertThatCode(() -> gateway.send(NOTICE)).doesNotThrowAnyException();
+        assertThat(gateway.send(NOTICE)).isFalse();
         server.verify();
     }
 }

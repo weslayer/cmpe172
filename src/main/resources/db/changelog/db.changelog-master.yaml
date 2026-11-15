@@ -44,3 +44,14 @@ databaseChangeLog:
             splitStatements: true
             endDelimiter: ;
             stripComments: false
+  - changeSet:
+      id: 005-return-notice
+      author: cmpe172
+      comment: Record when the return-due agent sent its notice for an appointment.
+      changes:
+        - sqlFile:
+            path: return-notice.sql
+            relativeToChangelogFile: true
+            splitStatements: true
+            endDelimiter: ;
+            stripComments: false
