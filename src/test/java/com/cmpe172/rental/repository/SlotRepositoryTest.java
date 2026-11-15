@@ -35,6 +35,13 @@ class SlotRepositoryTest {
     }
 
     @Test
+    void findsOneSlotOnlyWhileItIsAvailable() {
+        assertThat(repository.findAvailableById(2)).get().extracting(SlotDto::slotId).isEqualTo(2L);
+        assertThat(repository.findAvailableById(1)).isEmpty(); // booked in the seed data
+        assertThat(repository.findAvailableById(999)).isEmpty();
+    }
+
+    @Test
     void filtersByServiceAndDate() {
         List<SlotDto> slots = repository.findAvailable(1L, null, LocalDate.of(2027, 9, 6), 0, 20);
 

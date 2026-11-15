@@ -3,8 +3,11 @@ package com.cmpe172.rental.config;
 import com.cmpe172.rental.service.ConflictException;
 import com.cmpe172.rental.service.ForbiddenException;
 import com.cmpe172.rental.service.NotFoundException;
+import com.google.genai.errors.ApiException;
 import jakarta.validation.ConstraintViolationException;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -21,6 +24,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(ConstraintViolationException.class)
     public ResponseEntity<Map<String, Object>> onConstraintViolation(ConstraintViolationException ex) {
@@ -76,6 +81,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(PessimisticLockingFailureException.class)
     public ResponseEntity<Map<String, Object>> onLockFailure(PessimisticLockingFailureException ex) {
         return error(HttpStatus.SERVICE_UNAVAILABLE, "Busy, please try again");
+    }
+
+    // Gemini refused or failed the call (bad key, quota, outage), usually wrapped by Spring AI. Only the AI features
+    // degrade; the rest of the app keeps working.
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<Map<String, Object>> onGeminiError(ApiException ex) {
+        log.warn("Gemini call failed: {}", ex.getMessage());
+        return error(HttpStatus.SERVICE_UNAVAILABLE, "The assistant is unavailable right now, please try again later");
     }
 
     private ResponseEntity<Map<String, Object>> error(HttpStatus status, String message) {

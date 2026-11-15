@@ -75,6 +75,11 @@ public class SlotRepository {
         return n == null ? 0 : n;
     }
 
+    public Optional<SlotDto> findAvailableById(long slotId) {
+        return jdbc.query(SELECT_COLUMNS + FROM_AVAILABLE + " AND s.id = :id", Map.of("id", slotId), MAPPER)
+                .stream().findFirst();
+    }
+
     // Contenders for the same slot queue on this row lock; a waiter gives up after lock_timeout.
     public Optional<Slot> lock(long slotId) {
         jdbc.getJdbcTemplate().execute("SET LOCAL lock_timeout = '2s'");

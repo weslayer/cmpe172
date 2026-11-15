@@ -51,7 +51,7 @@ public class SecurityConfig {
                         // The mock notification service stands in for an external system; only this app may call it.
                         .requestMatchers("/mock/**").access(
                                 new WebExpressionAuthorizationManager("hasIpAddress('127.0.0.1') or hasIpAddress('::1')"))
-                        .requestMatchers("/api/appointments/**").hasRole("CUSTOMER")
+                        .requestMatchers("/api/appointments/**", "/api/assistant/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/provider/**").hasRole("PROVIDER")
                         .anyRequest().authenticated())
                 .formLogin(login -> login

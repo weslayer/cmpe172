@@ -10,6 +10,7 @@ import com.cmpe172.rental.repository.EquipmentRepository;
 import com.cmpe172.rental.repository.SlotRepository;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +34,11 @@ public class SlotService {
         List<SlotDto> content = repository.findAvailable(serviceId, providerId, date, page, size);
         long total = repository.countAvailable(serviceId, providerId, date);
         return new PageResponse<>(content, page, size, total);
+    }
+
+    // A read-only check; booking re-checks under the row lock.
+    public Optional<SlotDto> availableSlot(long slotId) {
+        return repository.findAvailableById(slotId);
     }
 
     public List<EquipmentDto> equipment(Long providerId) {
