@@ -26,6 +26,9 @@ import org.springframework.stereotype.Component;
 public class BookingTools {
 
     private static final Logger log = LoggerFactory.getLogger(BookingTools.class);
+    // Without naming the tool, the model offered alternatives it made up instead of looking them up.
+    private static final String LOOK_UP_ALTERNATIVES =
+            "Call findAvailableSlots, then offer only the open slots it returns, for the same equipment if known.";
 
     static final String CUSTOMER_ID = "customerId";
     static final String CONVERSATION_ID = "conversationId";
@@ -71,12 +74,13 @@ public class BookingTools {
                         booked.serviceName(), booked.assetTag(), Shop.format(booked.startsAt()),
                         Shop.format(booked.endsAt()));
             } catch (ConflictException | NotFoundException | ForbiddenException ex) {
-                return "Not done: " + ex.getMessage() + ". Offer other open slots.";
+                return "Not done: " + ex.getMessage() + ". " + LOOK_UP_ALTERNATIVES;
             }
         }
         Optional<SlotDto> open = slots.availableSlot(slotId);
         if (open.isEmpty()) {
-            return "Slot " + slotId + " is not available (already booked, in the past, or unknown). Offer other open slots.";
+            return "Slot " + slotId + " is not available (already booked, in the past, or unknown). "
+                    + LOOK_UP_ALTERNATIVES;
         }
         SlotDto slot = open.get();
         return propose(action, context, "book slot %d, %s (%s) from %s, %s to %s, $%s per day".formatted(slotId,

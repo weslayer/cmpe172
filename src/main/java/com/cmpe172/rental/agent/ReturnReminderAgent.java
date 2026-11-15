@@ -54,11 +54,12 @@ public class ReturnReminderAgent {
         if (due.isEmpty()) {
             return List.of();
         }
-        String latePolicy = String.join("\n\n", policies.search("returning equipment late, late fees and grace period"));
+        String latePolicy = String.join("\n\n",
+                policies.search("returning equipment late, late fees and grace period"));
         List<ReturnNoticeDto> sent = new ArrayList<>();
         for (AppointmentDto rental : due) {
             try {
-                String message = chat.prompt().user(prompt(rental, latePolicy)).call().content();
+                String message = Shop.text(chat.prompt().user(prompt(rental, latePolicy)).call().chatResponse());
                 if (notifications.send(new NotificationRequest(rental.customerEmail(), TYPE, message,
                         "appointment-" + rental.appointmentId() + "-" + TYPE))) {
                     appointments.markReturnNoticeSent(rental.appointmentId());

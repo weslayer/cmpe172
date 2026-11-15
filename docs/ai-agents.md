@@ -108,12 +108,13 @@ As a result, nothing is ever booked or cancelled in the turn that first mentions
 ### Taken slots and errors
 
 - **Slot not open at proposal time.** If the slot is already booked, in the past, or
-  unknown, `bookSlot` says so straight away. The prompt then has the model call
-  `findAvailableSlots` and offer alternatives, for the same equipment when it knows it.
+  unknown, `bookSlot` says so straight away.
 - **Slot taken between proposal and confirmation.** The transactional
-  `BookingService.book` (the Milestone 2 row lock) throws `ConflictException`. The tool
-  turns it into `Not done: Slot N is already booked. Offer other open slots.`, so the
-  model can explain and recover.
+  `BookingService.book` (the Milestone 2 row lock) throws `ConflictException`, and the
+  tool returns `Not done: Slot N is already booked.`
+- **Either way**, the tool's reply tells the model to call `findAvailableSlots` and offer
+  only the slots it returns, for the same equipment when known. A looser "offer other
+  slots" made the model list slots it had invented.
 - **Unexpected errors** (`spring.ai.tools.throw-exception-on-error: true`). These fail
   the request instead of being sent to Google.
 - **Gemini errors** (bad key, quota, outage). These map to 503 with the usual error

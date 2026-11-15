@@ -45,7 +45,9 @@ class ReturnReminderAgentTest {
         if (prompt.getContents().contains(failFor)) {
             throw new RuntimeException("Failed to generate content");
         }
-        return new ChatResponse(List.of(new Generation(new AssistantMessage(NOTICE))));
+        // Gemini often answers in more than one part.
+        return new ChatResponse(List.of(new Generation(new AssistantMessage("Hi, please return the generator ")),
+                new Generation(new AssistantMessage("by 6:00 PM."))));
     };
     private final ReturnReminderAgent agent =
             new ReturnReminderAgent(appointments, policies, notifications, ChatClient.builder(gemini));

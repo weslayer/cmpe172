@@ -43,7 +43,9 @@ public class CatalogTools {
             Use listEquipment first to get the serviceId of a named piece of equipment.""")
     public List<OpenSlot> findAvailableSlots(
             @ToolParam(required = false, description = "Only slots for this equipment") Long serviceId,
-            @ToolParam(required = false, description = "Only slots starting on this date, yyyy-MM-dd") LocalDate date) {
+            @ToolParam(required = false, description = """
+                    Only slots starting on this one date, yyyy-MM-dd. Leave it out for a range such as "next week": \
+                    results are already earliest first.""") LocalDate date) {
         return slots.findAvailable(serviceId, null, date, 0, MAX_SLOTS).content().stream()
                 .map(s -> new OpenSlot(s.slotId(), s.serviceId(), s.serviceName(), s.assetTag(), s.dailyRate(),
                         s.providerName(), Shop.format(s.startsAt()), Shop.format(s.endsAt())))

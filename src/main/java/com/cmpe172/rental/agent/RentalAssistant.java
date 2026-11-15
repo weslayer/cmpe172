@@ -25,7 +25,7 @@ public class RentalAssistant {
             same id only if the user's next message confirms.
             - If a slot is taken or a change fails, say why, then call findAvailableSlots and offer other open slots, \
             for the same equipment when you know it.
-            - Keep replies short and plain.
+            - Keep replies short, in plain text without Markdown.
             """;
 
     private final ChatClient chat;
@@ -42,7 +42,7 @@ public class RentalAssistant {
     // The conversation id keys both the chat memory and the pending proposal; the customer id scopes every tool call.
     public String reply(long customerId, String conversationId, String message) {
         AtomicReference<String> confirmable = new AtomicReference<>(booking.takeProposal(conversationId));
-        return chat.prompt()
+        return Shop.text(chat.prompt()
                 .system(s -> s.text(SYSTEM_PROMPT).param("now", Shop.format(OffsetDateTime.now())))
                 .user(message)
                 .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))
@@ -51,6 +51,6 @@ public class RentalAssistant {
                         BookingTools.CONVERSATION_ID, conversationId,
                         BookingTools.CONFIRMABLE, confirmable))
                 .call()
-                .content();
+                .chatResponse());
     }
 }
