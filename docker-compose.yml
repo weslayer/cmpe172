@@ -30,6 +30,7 @@ services:
       DB_USERNAME: rental
       DB_PASSWORD: rental
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs   # JSON log lines (with trace IDs) for log tooling
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-not-set}   # read from .env; without it the app runs but the AI features answer 503
     ports:
       - "8080:8080"
     depends_on:

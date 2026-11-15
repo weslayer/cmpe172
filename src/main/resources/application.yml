@@ -33,6 +33,23 @@ spring:
       connect-timeout: 1s
       read-timeout: 1s
 
+  # Gemini through Spring AI. Only the API key is set: a project-id or location would switch to Vertex AI.
+  # The placeholder lets the app (and CI) start without a key; AI calls then fail and the chat answers 503.
+  ai:
+    google:
+      genai:
+        api-key: ${GEMINI_API_KEY:not-set}
+        chat:
+          options:
+            model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+        embedding:
+          api-key: ${GEMINI_API_KEY:not-set}
+          text:
+            options:
+              model: gemini-embedding-001
+    tools:
+      throw-exception-on-error: true   # unexpected tool errors fail the request instead of going to the model
+
 server:
   port: 8080
 
