@@ -49,6 +49,13 @@ spring:
               model: gemini-embedding-001
     tools:
       throw-exception-on-error: true   # unexpected tool errors fail the request instead of going to the model
+    # MCP server at POST /mcp (Streamable HTTP, stateless: no MCP session to keep), behind HTTP Basic.
+    mcp:
+      server:
+        name: equipment-rental
+        protocol: STATELESS
+        annotation-scanner:
+          enabled: false   # tools come from McpServerConfig, not @McpTool annotations
 
 server:
   port: 8080
