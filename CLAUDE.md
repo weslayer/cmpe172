@@ -60,6 +60,10 @@ controller → service → repository → (JDBC / Postgres)
   the app reaches the notification service (HTTP, after commit, never throws).
   `notification/mock/` is the stand-in external service; nothing calls it
   directly.
+- `agent/` — Spring AI + Gemini agents (chat assistant, scheduled return-due
+  notices) and the policy knowledge base. Tools call services, never SQL;
+  writes go through `BookingService` behind the confirm-before-write gate.
+  See `docs/ai-agents.md`.
 
 Every package has a `package-info.java` describing its role — add one for any
 new package.

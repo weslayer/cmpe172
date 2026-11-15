@@ -15,17 +15,22 @@ flowchart TB
         repo["Repository layer (JDBC)"]
         gw["NotificationGateway<br/>(timeout, retry, fallback)"]
         mock["Mock notification service<br/>POST /mock/notifications"]
+        agent["AI agents (Spring AI)<br/>chat assistant, return-due job"]
         sec --> fc --> ctrl --> svc --> repo
         svc -->|after commit| gw
+        ctrl --> agent -->|tools| svc
+        agent -->|reminders| gw
     end
 
     db[("PostgreSQL")]
+    gemini[("Gemini API")]
 
     browser -->|dev: HTML / JS + /api| vite
     vite -->|/api/*| sec
     browser -->|Docker: SPA + /api on :8080| sec
     repo -->|SQL over JDBC| db
     gw -->|HTTP POST, JSON DTO| mock
+    agent -->|HTTPS, API key| gemini
 ```
 
 In local development the Vite dev server serves the SPA and proxies `/api`. In the
@@ -52,6 +57,7 @@ real external messaging system.
 | Repository | `repository` | Parameterized SQL over `NamedParameterJdbcTemplate`, including row locks |
 | Notification boundary | `notification` | `NotificationGateway`, the app's only way to reach the notification service |
 | Mock external service | `notification.mock` | Stand-in messaging system behind `POST /mock/notifications` |
+| AI agents | `agent` | Gemini-driven chat and the scheduled return-due job; tools call the services, never SQL (see [ai-agents.md](ai-agents.md)) |
 | Database | PostgreSQL | Tables, constraints, and the double-booking backstop |
 
 DTOs (`dto`) cross the wire, including `NotificationRequest` on the notification
@@ -183,6 +189,7 @@ for logging, health, metrics, and the failure scenario.
 - Liquibase is the only database initializer.
 - Booking takes a row lock inside a transaction, and the database index is the
   final authority on double-booking (see [concurrency.md](concurrency.md)).
-- Sessions and the mock's seen keys live in the application's memory, so the app
-  runs as a single instance. Running several instances would need a shared
-  session store.
+- Sessions, the mock's seen keys, the assistant's chat memory, and the scheduled
+  return-due job all live in one application process, so the app runs as a
+  single instance. Running several instances would need a shared session store
+  and a lock on the scheduled job.

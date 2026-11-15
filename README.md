@@ -8,12 +8,14 @@ Java + Spring Boot, **SQL over JDBC (no ORM)**, PostgreSQL, Liquibase migrations
 Spring Security session login, and a React single-page frontend. Booking and
 cancelling send a confirmation through a mock notification service, the app
 exposes a health check and Prometheus metrics, and the whole stack runs in Docker.
+Spring AI with Gemini adds a booking chat assistant, an hourly agent that writes
+return reminders, a retrieval-backed policy knowledge base, and an MCP server.
 
 ## API
 
 Milestone 1 added the two public read endpoints; Milestone 2 added login, booking,
 and the provider features; Milestone 3 added the notification boundary, health,
-and metrics.
+and metrics; Milestone 4 added the AI endpoints.
 
 | Endpoint | Who | Returns |
 | --- | --- | --- |
@@ -32,6 +34,9 @@ and metrics.
 | `GET /health` | anyone | `UP` with component statuses, including the database; 503 `DOWN` when it is unreachable |
 | `GET /metrics` | admin | All meters in Prometheus text format, including `rental_bookings_seconds{outcome}` |
 | `POST /mock/notifications` | the app itself (loopback) | Mock notification service: 202 new, 200 repeated key |
+| `POST /api/assistant/chat` | customer | `{"message"}` → `{"reply"}` from the AI assistant; books or cancels only after the customer confirms |
+| `POST /api/admin/return-notices` | admin | Runs the hourly return-due agent now; returns the reminders it sent |
+| `POST /mcp` | any account, HTTP Basic | MCP server (Streamable HTTP) with the read-only catalog and policy tools |
 
 `GET /api/slots` supports `serviceId`, `providerId`, `date` (YYYY-MM-DD),
 `page` (default 0), and `size` (default 20, max 100). Pagination uses SQL
@@ -59,7 +64,7 @@ All seed accounts use the password `password`.
 | `customer@example.com` | Customer (one upcoming and one completed rental) |
 | `customer2@example.com` | Customer |
 | `provider@example.com` | Provider (owns all six items) |
-| `admin@example.com` | Admin (can read `/metrics`) |
+| `admin@example.com` | Admin (can read `/metrics` and run the return-due agent) |
 
 ## Prerequisites
 
@@ -132,7 +137,9 @@ the same moment and checks that exactly one succeeds.
 `NotificationDownIntegrationTest` points the gateway at a port where nothing
 listens and checks that a booking still returns 201 and is saved. CI runs the
 same suite against a Postgres service container on every push, then builds the
-Docker image.
+Docker image. `AgentDoubleBookingTest` has two customers confirm the same slot
+through the assistant's `bookSlot` tool at once and checks that the transaction
+still allows only one booking. No test calls Gemini, so CI needs no key.
 
 ## Configuration
 
@@ -146,9 +153,22 @@ credentials); `.env.example` lists them.
 | `DB_USERNAME` | `rental` |
 | `DB_PASSWORD` | `rental` |
 | `NOTIFICATION_URL` | `http://localhost:8080` (the mock inside this app) |
+| `GEMINI_API_KEY` | `not-set` (AI calls return 503) |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
 
 The defaults are non-secret local values. For anything beyond local development,
 set real values in the shell environment before running.
+
+The AI features need a free Gemini API key from Google AI Studio. Put it in a
+gitignored `.env` as `GEMINI_API_KEY=...` (see `.env.example`). `docker compose`
+reads `.env` on its own. For a local run, load it with:
+
+```bash
+mvn spring-boot:run "-Dspring-boot.run.arguments=--spring.config.import=optional:file:.env[.properties]"
+```
+
+See [docs/ai-agents.md](docs/ai-agents.md) for the agents, the MCP client setup,
+and the free-tier limits.
 
 ## Project structure
 
@@ -159,16 +179,20 @@ src/main/java/com/cmpe172/rental/
 ├── repository/   parameterized SQL over JDBC (NamedParameterJdbcTemplate)
 ├── dto/          API request and response records
 ├── model/        session principal and rows read under a lock
-├── config/       security and global exception handling
+├── config/       security (browser chain, MCP Basic chain), MCP tools, global exception handling
+├── agent/        Spring AI agents: chat assistant + tools, return-due agent, policy knowledge base
 └── notification/ NotificationGateway (timeout, retry, fallback)
     └── mock/     the mock notification service (POST /mock/notifications)
+
+src/main/resources/knowledge/rental-policies.md   policy and FAQ text the agents retrieve from
 
 src/main/resources/db/changelog/
 ├── db.changelog-master.yaml   Liquibase master (the only DB initializer)
 ├── schema.sql                 tables, constraints, double-booking guard
 ├── seed.sql                   sample data
 ├── booking-status.sql         M2: BOOKED / CANCELLED / COMPLETED statuses
-└── seed-m2.sql                M2: future slots, second customer, real password hashes
+├── seed-m2.sql                M2: future slots, second customer, real password hashes
+└── return-notice.sql          M4: when the return-due agent reminded each rental
 
 src/test/java/com/cmpe172/rental/   controller, service, repository, notification, and concurrency tests
 
@@ -178,7 +202,7 @@ docker-compose.yml            PostgreSQL, plus the app with a /health healthchec
 frontend/                     React + Vite single-page app
 ├── src/api.js                fetch wrapper (session cookie, CSRF header, error JSON)
 ├── src/App.jsx               routes and navigation
-└── src/pages/                Home, Slots, Book, Login, MyAppointments, Provider
+└── src/pages/                Home, Slots, Book, Login, MyAppointments, Provider, Assistant
 ```
 
 ## Database
@@ -197,6 +221,7 @@ and [docs/concurrency.md](docs/concurrency.md).
 - [Request flow & Page vs Front Controller](docs/request-flow.md)
 - [Concurrency and transactions](docs/concurrency.md)
 - [Operations: logging, health, metrics, failure recovery](docs/operations.md)
+- [AI agents, knowledge base, and MCP server](docs/ai-agents.md)
 - Wireframes — `docs/wireframes.html`
 
 ## Milestone 1 deliverables
@@ -220,3 +245,10 @@ The report and the distribution diagram live in
 `distribution-diagram.png`. The designs it describes are also in
 [docs/architecture.md](docs/architecture.md#distribution-boundary) and
 [docs/operations.md](docs/operations.md).
+
+## Milestone 4 deliverables
+
+The report and the agent architecture diagram live in
+[`deliverables/milestone4/`](deliverables/milestone4/) as
+`CMPE172_Milestone4_Report.docx`, the matching PDF, and `agent-diagram.png`.
+The design it describes is also in [docs/ai-agents.md](docs/ai-agents.md).
