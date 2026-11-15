@@ -65,3 +65,16 @@ dd { margin: 0; }
 .status.booked { color: var(--accent); }
 .status.completed { color: var(--ok); }
 .status.cancelled { color: var(--danger); }
+
+.panel h2 { margin-top: 0; }
+.panel.agent { margin-bottom: 16px; }
+
+.chat { display: flex; flex-direction: column; gap: 10px; margin: 16px 0; }
+.bubble {
+  margin: 0; padding: 10px 14px; max-width: 75%; white-space: pre-wrap;
+  background: var(--paper); border: 1px solid var(--line); border-radius: 10px;
+}
+.bubble.you { align-self: flex-end; background: var(--accent); border-color: var(--accent); color: #fff; }
+.bubble.error { color: var(--danger); }
+.composer { display: flex; gap: 8px; position: sticky; bottom: 0; padding: 12px 0; background: var(--wash); }
+.composer input { flex: 1; }

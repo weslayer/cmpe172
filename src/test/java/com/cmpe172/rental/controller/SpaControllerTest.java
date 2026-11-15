@@ -25,7 +25,7 @@ class SpaControllerTest {
 
     @Test
     void deepLinksServeTheReactAppWithoutSigningIn() throws Exception {
-        for (String path : new String[] {"/slots", "/slots/3/book", "/me/appointments", "/provider"}) {
+        for (String path : new String[] {"/slots", "/slots/3/book", "/me/appointments", "/provider", "/assistant"}) {
             mvc.perform(get(path)).andExpect(status().isOk()).andExpect(forwardedUrl("/index.html"));
         }
     }

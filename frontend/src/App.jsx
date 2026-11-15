@@ -7,6 +7,7 @@ import Book from './pages/Book.jsx';
 import Login from './pages/Login.jsx';
 import MyAppointments from './pages/MyAppointments.jsx';
 import Provider from './pages/Provider.jsx';
+import Assistant from './pages/Assistant.jsx';
 
 export default function App() {
   // undefined while the session check is in flight, null when signed out.
@@ -28,6 +29,7 @@ export default function App() {
         <nav>
           <NavLink to="/slots">Browse</NavLink>
           {user?.role === 'CUSTOMER' && <NavLink to="/me/appointments">My rentals</NavLink>}
+          {user?.role === 'CUSTOMER' && <NavLink to="/assistant">Assistant</NavLink>}
           {user?.role === 'PROVIDER' && <NavLink to="/provider">My equipment</NavLink>}
         </nav>
         <div className="account">
@@ -44,7 +46,7 @@ export default function App() {
 
       <main>
         <Routes>
-          <Route path="/" element={<Home />} />
+          <Route path="/" element={<Home user={user} />} />
           <Route path="/slots" element={<Slots user={user} />} />
           <Route path="/slots/:slotId/book" element={
             <RequireRole user={user} role="CUSTOMER"><Book user={user} /></RequireRole>
@@ -52,6 +54,9 @@ export default function App() {
           <Route path="/login" element={<Login onLogin={setUser} />} />
           <Route path="/me/appointments" element={
             <RequireRole user={user} role="CUSTOMER"><MyAppointments /></RequireRole>
+          } />
+          <Route path="/assistant" element={
+            <RequireRole user={user} role="CUSTOMER"><Assistant /></RequireRole>
           } />
           <Route path="/provider" element={
             <RequireRole user={user} role="PROVIDER"><Provider user={user} /></RequireRole>
