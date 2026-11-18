@@ -3,7 +3,6 @@ package com.cmpe172.rental.agent;
 import com.cmpe172.rental.dto.SlotDto;
 import com.cmpe172.rental.service.SlotService;
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.List;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -44,15 +43,14 @@ public class CatalogTools {
                 .toList();
     }
 
+    // No date filter: the model passed one exact day for ranges like "early September" and wrongly found nothing.
     @Tool(description = """
-            Find open rental slots that can be booked, earliest first, at most 20. Times are Pacific. \
-            Use listEquipment first to get the serviceId of a named piece of equipment.""")
+            Find open rental slots that can be booked, earliest first, at most 20. Times are Pacific. Read the dates \
+            in the results to answer date questions. Use listEquipment first to get the serviceId of a named piece \
+            of equipment.""")
     public List<OpenSlot> findAvailableSlots(
-            @ToolParam(required = false, description = "Only slots for this equipment") Long serviceId,
-            @ToolParam(required = false, description = """
-                    Only slots starting on this one date, yyyy-MM-dd. Leave it out for a range such as "next week": \
-                    results are already earliest first.""") LocalDate date) {
-        return slots.findAvailable(serviceId, null, date, 0, MAX_SLOTS).content().stream().map(OpenSlot::of).toList();
+            @ToolParam(required = false, description = "Only slots for this equipment") Long serviceId) {
+        return slots.findAvailable(serviceId, null, null, 0, MAX_SLOTS).content().stream().map(OpenSlot::of).toList();
     }
 
     @Tool(description = """

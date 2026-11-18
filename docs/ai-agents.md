@@ -69,7 +69,7 @@ It is for customers only. `RentalAssistant` builds a `ChatClient` with these par
   | Tool | Does | Backed by |
   | --- | --- | --- |
   | `listEquipment` | Equipment and its `serviceId` | `SlotService.equipment` |
-  | `findAvailableSlots(serviceId?, date?)` | Up to 20 open slots, earliest first | `SlotService.findAvailable` |
+  | `findAvailableSlots(serviceId?)` | Up to 20 open slots, earliest first | `SlotService.findAvailable` |
   | `searchPolicies(question)` | The 3 most relevant policy sections | `PolicyKnowledge` (RAG) |
   | `myRentals` | The customer's rentals | `BookingService.customerAppointments` |
   | `bookSlot(slotId)` | Proposes, then books once confirmed; lists open slots if this one is taken | `SlotService.availableSlot`, `SlotService.alternativesTo`, `BookingService.book` |
@@ -82,7 +82,9 @@ It is for customers only. `RentalAssistant` builds a `ChatClient` with these par
 Gemini decides which tools to call and in what order. A single turn can chain several
 calls, for example listing equipment, then finding slots, then proposing a booking.
 Times reach the model as Pacific-time strings such as `Wed Sep 8, 2027 8:00 AM`, so it
-never has to convert UTC.
+never has to convert UTC. `findAvailableSlots` has no date filter, and the model reads
+the dates in its results. Given a one-day filter, it passed Sep 1 for "early September"
+and wrongly found nothing, or checked day by day.
 
 ### Identity
 
@@ -222,4 +224,5 @@ None of the tests calls Gemini, so CI needs no key.
 - MCP Basic auth sends the password with every request. That is fine on localhost; a
   real deployment needs HTTPS, and OAuth 2.1 is the upgrade path. Any signed-in MCP
   client can spend embedding quota through `searchPolicies`.
-- The `date` filter in `findAvailableSlots` is the Milestone 1 UTC-date filter.
+- `findAvailableSlots` returns at most the 20 earliest open slots, so a date further out
+  is only visible for one piece of equipment at a time.
