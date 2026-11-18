@@ -26,9 +26,7 @@ import org.springframework.stereotype.Component;
 public class BookingTools {
 
     private static final Logger log = LoggerFactory.getLogger(BookingTools.class);
-    // Without naming the tool, the model offered alternatives it made up instead of looking them up.
-    private static final String LOOK_UP_ALTERNATIVES =
-            "Call findAvailableSlots, then offer only the open slots it returns, for the same equipment if known.";
+    private static final int MAX_ALTERNATIVES = 10;
 
     static final String CUSTOMER_ID = "customerId";
     static final String CONVERSATION_ID = "conversationId";
@@ -74,13 +72,13 @@ public class BookingTools {
                         booked.serviceName(), booked.assetTag(), Shop.format(booked.startsAt()),
                         Shop.format(booked.endsAt()));
             } catch (ConflictException | NotFoundException | ForbiddenException ex) {
-                return "Not done: " + ex.getMessage() + ". " + LOOK_UP_ALTERNATIVES;
+                return withAlternatives("Not done: " + ex.getMessage(), slotId);
             }
         }
         Optional<SlotDto> open = slots.availableSlot(slotId);
         if (open.isEmpty()) {
-            return "Slot " + slotId + " is not available (already booked, in the past, or unknown). "
-                    + LOOK_UP_ALTERNATIVES;
+            return withAlternatives("Slot " + slotId + " is not available (already booked, in the past, or unknown)",
+                    slotId);
         }
         SlotDto slot = open.get();
         return propose(action, context, "book slot %d, %s (%s) from %s, %s to %s, $%s per day".formatted(slotId,
@@ -123,6 +121,15 @@ public class BookingTools {
         AtomicReference<String> confirmable = (AtomicReference<String>) context.getContext().get(CONFIRMABLE);
         String pending = confirmable.get();
         return pending.equals(action) && confirmable.compareAndSet(pending, ""); // compareAndSet is by reference
+    }
+
+    // Live testing showed the model often skipped a second call to look alternatives up, so the refusal carries them.
+    private String withAlternatives(String refusal, long slotId) {
+        List<CatalogTools.OpenSlot> open = slots.alternativesTo(slotId, MAX_ALTERNATIVES).stream()
+                .map(CatalogTools.OpenSlot::of)
+                .toList();
+        return open.isEmpty() ? refusal + ". There are no open slots to offer right now."
+                : refusal + ". Offer the customer only these open slots instead: " + open;
     }
 
     private String propose(String action, ToolContext context, String summary) {

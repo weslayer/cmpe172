@@ -1,5 +1,6 @@
 package com.cmpe172.rental.agent;
 
+import com.cmpe172.rental.dto.SlotDto;
 import com.cmpe172.rental.service.SlotService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -28,6 +29,11 @@ public class CatalogTools {
 
     record OpenSlot(long slotId, long serviceId, String equipment, String assetTag, BigDecimal dailyRate,
             String provider, String starts, String ends) {
+
+        static OpenSlot of(SlotDto s) {
+            return new OpenSlot(s.slotId(), s.serviceId(), s.serviceName(), s.assetTag(), s.dailyRate(),
+                    s.providerName(), Shop.format(s.startsAt()), Shop.format(s.endsAt()));
+        }
     }
 
     @Tool(description = "List the rentable equipment with its serviceId, category, asset tag and daily rate in USD.")
@@ -46,10 +52,7 @@ public class CatalogTools {
             @ToolParam(required = false, description = """
                     Only slots starting on this one date, yyyy-MM-dd. Leave it out for a range such as "next week": \
                     results are already earliest first.""") LocalDate date) {
-        return slots.findAvailable(serviceId, null, date, 0, MAX_SLOTS).content().stream()
-                .map(s -> new OpenSlot(s.slotId(), s.serviceId(), s.serviceName(), s.assetTag(), s.dailyRate(),
-                        s.providerName(), Shop.format(s.startsAt()), Shop.format(s.endsAt())))
-                .toList();
+        return slots.findAvailable(serviceId, null, date, 0, MAX_SLOTS).content().stream().map(OpenSlot::of).toList();
     }
 
     @Tool(description = """

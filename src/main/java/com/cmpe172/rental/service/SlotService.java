@@ -41,6 +41,14 @@ public class SlotService {
         return repository.findAvailableById(slotId);
     }
 
+    // What to offer when slotId can't be booked: open slots for the same equipment, else for any equipment.
+    public List<SlotDto> alternativesTo(long slotId, int size) {
+        List<SlotDto> same = repository.findServiceId(slotId)
+                .map(serviceId -> repository.findAvailable(serviceId, null, null, 0, size))
+                .orElse(List.of());
+        return same.isEmpty() ? repository.findAvailable(null, null, null, 0, size) : same;
+    }
+
     public List<EquipmentDto> equipment(Long providerId) {
         return equipment.findActive(providerId, MAX_EQUIPMENT);
     }

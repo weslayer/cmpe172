@@ -63,6 +63,33 @@ class SlotServiceTest {
     }
 
     @Test
+    void alternativesAreTheSameEquipmentWhenItHasOpenSlots() {
+        SlotDto drill = slot(2, 1);
+        when(repository.findServiceId(1)).thenReturn(Optional.of(1L));
+        when(repository.findAvailable(1L, null, null, 0, 10)).thenReturn(List.of(drill));
+
+        assertThat(service.alternativesTo(1, 10)).containsExactly(drill);
+        verify(repository, never()).findAvailable(null, null, null, 0, 10);
+    }
+
+    @Test
+    void alternativesFallBackToAnyEquipment() {
+        SlotDto ladder = slot(6, 4);
+        when(repository.findServiceId(1)).thenReturn(Optional.of(1L));
+        when(repository.findAvailable(1L, null, null, 0, 10)).thenReturn(List.of());
+        when(repository.findAvailable(null, null, null, 0, 10)).thenReturn(List.of(ladder));
+        when(repository.findServiceId(999)).thenReturn(Optional.empty());
+
+        assertThat(service.alternativesTo(1, 10)).containsExactly(ladder);
+        assertThat(service.alternativesTo(999, 10)).containsExactly(ladder); // unknown slot
+    }
+
+    private static SlotDto slot(long slotId, long serviceId) {
+        return new SlotDto(slotId, serviceId, "Equipment", "Category", "TAG-001", 1, "Bay Area Equipment Rentals",
+                new BigDecimal("15.00"), TOMORROW, TOMORROW.plusHours(8));
+    }
+
+    @Test
     void createsASlotOnOwnEquipment() {
         when(equipment.findProviderId(3)).thenReturn(Optional.of(1L));
         when(repository.insert(3, NEW_SLOT.startsAt(), NEW_SLOT.endsAt())).thenReturn(20L);

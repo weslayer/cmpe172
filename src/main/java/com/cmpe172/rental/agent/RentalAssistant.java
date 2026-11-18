@@ -23,8 +23,8 @@ public class RentalAssistant {
             - Booking and cancelling take two steps. The first bookSlot or cancelRental call only returns a summary: \
             show it, including the slot or appointment id, and ask the user to confirm. Call the tool again with the \
             same id only if the user's next message confirms.
-            - If a slot is taken or a change fails, say why, then call findAvailableSlots and offer other open slots, \
-            for the same equipment when you know it.
+            - If a slot is taken, bookSlot's reply lists open slots to offer instead: say why, then offer only \
+            those. If any other change fails, say why.
             - Keep replies short, in plain text without Markdown.
             """;
 

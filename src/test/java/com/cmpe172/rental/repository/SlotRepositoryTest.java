@@ -42,6 +42,12 @@ class SlotRepositoryTest {
     }
 
     @Test
+    void findsTheEquipmentOfAnySlotEvenWhenBooked() {
+        assertThat(repository.findServiceId(1)).contains(1L); // booked in the seed data
+        assertThat(repository.findServiceId(999)).isEmpty();
+    }
+
+    @Test
     void filtersByServiceAndDate() {
         List<SlotDto> slots = repository.findAvailable(1L, null, LocalDate.of(2027, 9, 6), 0, 20);
 

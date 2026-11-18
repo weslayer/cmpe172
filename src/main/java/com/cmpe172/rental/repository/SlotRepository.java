@@ -80,6 +80,12 @@ public class SlotRepository {
                 .stream().findFirst();
     }
 
+    // Any slot, open or not.
+    public Optional<Long> findServiceId(long slotId) {
+        return jdbc.queryForList("SELECT service_id FROM availability_slots WHERE id = :id", Map.of("id", slotId),
+                Long.class).stream().findFirst();
+    }
+
     // Contenders for the same slot queue on this row lock; a waiter gives up after lock_timeout.
     public Optional<Slot> lock(long slotId) {
         jdbc.getJdbcTemplate().execute("SET LOCAL lock_timeout = '2s'");

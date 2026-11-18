@@ -62,7 +62,8 @@ It is for customers only. `RentalAssistant` builds a `ChatClient` with these par
 
 - **A system prompt.** It gives the current Pacific time and tells the model to use a
   tool for every fact, answer policy questions only from `searchPolicies`, book and
-  cancel in two steps, and offer other open slots when a slot is taken.
+  cancel in two steps, and offer only the open slots that `bookSlot` lists when a slot is
+  taken.
 - **Tools** (Spring AI `@Tool` methods):
 
   | Tool | Does | Backed by |
@@ -71,7 +72,7 @@ It is for customers only. `RentalAssistant` builds a `ChatClient` with these par
   | `findAvailableSlots(serviceId?, date?)` | Up to 20 open slots, earliest first | `SlotService.findAvailable` |
   | `searchPolicies(question)` | The 3 most relevant policy sections | `PolicyKnowledge` (RAG) |
   | `myRentals` | The customer's rentals | `BookingService.customerAppointments` |
-  | `bookSlot(slotId)` | Proposes, then books once confirmed | `SlotService.availableSlot`, `BookingService.book` |
+  | `bookSlot(slotId)` | Proposes, then books once confirmed; lists open slots if this one is taken | `SlotService.availableSlot`, `SlotService.alternativesTo`, `BookingService.book` |
   | `cancelRental(appointmentId)` | Proposes, then cancels once confirmed | `BookingService.cancel` |
 
 - **Chat memory.** `MessageChatMemoryAdvisor` keeps the last 20 messages for each
@@ -112,9 +113,13 @@ As a result, nothing is ever booked or cancelled in the turn that first mentions
 - **Slot taken between proposal and confirmation.** The transactional
   `BookingService.book` (the Milestone 2 row lock) throws `ConflictException`, and the
   tool returns `Not done: Slot N is already booked.`
-- **Either way**, the tool's reply tells the model to call `findAvailableSlots` and offer
-  only the slots it returns, for the same equipment when known. A looser "offer other
-  slots" made the model list slots it had invented.
+- **Either way**, the tool's reply lists up to 10 open slots to offer instead, from
+  `SlotService.alternativesTo`. These are slots for the same equipment, or for any
+  equipment when that one has none open. Two earlier versions left the lookup to the
+  model:
+  - Telling it to "offer other slots" made it list slots it had invented.
+  - Telling it to call `findAvailableSlots` worked only some of the time. Smoke testing
+    showed it often said "let me check" and stopped.
 - **Unexpected errors** (`spring.ai.tools.throw-exception-on-error: true`). These fail
   the request instead of being sent to Google.
 - **Gemini errors** (bad key, quota, outage). These map to 503 with the usual error
@@ -195,7 +200,7 @@ Spring AI's Micrometer observations appear on `/metrics` without any code:
 | Test | Checks |
 | --- | --- |
 | `AgentDoubleBookingTest` | Two customers confirm the same slot at once through the `bookSlot` tool, invoked the way Gemini invokes it (by name, with JSON). Exactly one booking succeeds and the other gets the conflict. Uses the real database and the real transaction. |
-| `BookingToolsTest` | The confirm gate: propose first, book on the next turn only, no same-turn repeat, proposals expire, taken slots are not proposed, cancelling only the customer's own rental |
+| `BookingToolsTest` | The confirm gate: propose first, book on the next turn only, no same-turn repeat, proposals expire, taken slots are not proposed and come back with open alternatives, cancelling only the customer's own rental |
 | `CatalogToolsTest` | Tool JSON arguments, optional filters, Pacific-time formatting |
 | `PolicyKnowledgeTest` | Splitting into sections, retrieval order, loading once, retrying after a failure (fake embeddings) |
 | `ReturnReminderAgentTest` | The prompt contents (and no email), send-then-mark, failed sends left for retry, one failure not stopping the rest (fake `ChatModel`) |

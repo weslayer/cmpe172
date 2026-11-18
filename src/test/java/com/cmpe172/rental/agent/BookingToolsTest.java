@@ -33,6 +33,8 @@ class BookingToolsTest {
     private static final OffsetDateTime END = OffsetDateTime.parse("2027-09-09T01:00:00Z");
     private static final SlotDto SLOT = new SlotDto(42, 2, "Honda EU2200i Generator", "Generators", "GEN-HONDA-002",
             1, "Bay Area Equipment Rentals", new BigDecimal("45.00"), START, END);
+    private static final SlotDto OTHER_SLOT = new SlotDto(43, 2, "Honda EU2200i Generator", "Generators",
+            "GEN-HONDA-002", 1, "Bay Area Equipment Rentals", new BigDecimal("45.00"), START, END);
     private static final AppointmentDto RENTAL = new AppointmentDto(9, "BOOKED", 42, START, END,
             "Honda EU2200i Generator", "GEN-HONDA-002", "Bay Area Equipment Rentals", "Casey Customer",
             "customer@example.com");
@@ -92,20 +94,29 @@ class BookingToolsTest {
     }
 
     @Test
-    void aTakenSlotIsReportedInsteadOfProposed() {
+    void aTakenSlotIsReportedWithRealAlternativesInsteadOfProposed() {
         when(slots.availableSlot(42)).thenReturn(Optional.empty());
+        when(slots.alternativesTo(42, 10)).thenReturn(List.of(OTHER_SLOT));
 
-        assertThat(tools.bookSlot(42, turn())).contains("not available");
-        assertThat(tools.bookSlot(42, turn())).contains("not available");
+        assertThat(tools.bookSlot(42, turn())).contains("not available", "slotId=43", "Wed Sep 8, 2027 8:00 AM");
+        assertThat(tools.bookSlot(42, turn())).contains("not available", "slotId=43");
         verify(bookings, never()).book(anyLong(), anyLong());
     }
 
     @Test
-    void aConflictAtConfirmationGoesBackToTheModel() {
+    void aTakenSlotWithNothingElseOpenSaysSo() {
+        when(slots.availableSlot(42)).thenReturn(Optional.empty());
+
+        assertThat(tools.bookSlot(42, turn())).contains("not available", "no open slots to offer");
+    }
+
+    @Test
+    void aConflictAtConfirmationGoesBackToTheModelWithAlternatives() {
         tools.bookSlot(42, turn());
         when(bookings.book(1, 42)).thenThrow(new ConflictException("Slot 42 is already booked"));
+        when(slots.alternativesTo(42, 10)).thenReturn(List.of(OTHER_SLOT));
 
-        assertThat(tools.bookSlot(42, turn())).startsWith("Not done: Slot 42 is already booked");
+        assertThat(tools.bookSlot(42, turn())).startsWith("Not done: Slot 42 is already booked").contains("slotId=43");
     }
 
     @Test
