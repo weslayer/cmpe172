@@ -8,6 +8,8 @@ Java + Spring Boot, **SQL over JDBC (no ORM)**, PostgreSQL, Liquibase migrations
 Spring Security session login, and a React single-page frontend. Booking and
 cancelling send a confirmation through a mock notification service, the app
 exposes a health check and Prometheus metrics, and the whole stack runs in Docker.
+The open-slots listing is cached in Redis through Spring Cache; every booking,
+cancellation, and slot change evicts it, and Postgres stays the source of truth.
 Spring AI with Gemini adds a booking chat assistant, an hourly agent that writes
 return reminders, a retrieval-backed policy knowledge base, and an MCP server.
 
@@ -20,7 +22,7 @@ and metrics; Milestone 4 added the AI endpoints.
 | Endpoint | Who | Returns |
 | --- | --- | --- |
 | `GET /api/home` | anyone | Summary counts and featured equipment |
-| `GET /api/slots` | anyone | Open future slots, filterable and paginated |
+| `GET /api/slots` | anyone | Open future slots, filterable and paginated (cached in Redis) |
 | `GET /api/services` | anyone | Active equipment (optional `providerId`) |
 | `POST /api/auth/login` | anyone | Form fields `email`, `password`; starts a session |
 | `POST /api/auth/logout` | signed in | Ends the session (204) |
@@ -40,7 +42,10 @@ and metrics; Milestone 4 added the AI endpoints.
 
 `GET /api/slots` supports `serviceId`, `providerId`, `date` (YYYY-MM-DD),
 `page` (default 0), and `size` (default 20, max 100). Pagination uses SQL
-`LIMIT`/`OFFSET`.
+`LIMIT`/`OFFSET`. Each page is cached in Redis for at most 60 s, and any booking,
+cancellation, or provider slot change clears the cache once its transaction
+commits. If Redis is down, the listing is read from Postgres instead. See
+[docs/architecture.md](docs/architecture.md#caching-the-open-slots-listing).
 
 Errors come back as `{"status", "error", "message"}`: 400 for invalid input,
 401 when not signed in, 403 for the wrong role or someone else's record, 404 for
@@ -68,7 +73,7 @@ All seed accounts use the password `password`.
 
 ## Prerequisites
 
-- Docker (for PostgreSQL, or to run everything)
+- Docker (for PostgreSQL and Redis, or to run everything)
 - For local development: JDK 22, Maven 3.9+, and Node.js 20.19+ or 22.12+ (for the frontend)
 
 ## Run everything in Docker
@@ -78,16 +83,16 @@ docker compose up --build
 ```
 
 This builds the app image (the React SPA is bundled into the Spring Boot jar)
-and starts it with PostgreSQL. Open <http://localhost:8080>. Logs come out as
+and starts it with PostgreSQL and Redis. Open <http://localhost:8080>. Logs come out as
 JSON (`docker compose logs app`), and `docker compose ps` shows the app's health.
 Stop any locally running app first, since both use port 8080.
 
 ## Run it locally
 
-1. Start PostgreSQL:
+1. Start PostgreSQL and Redis:
 
    ```bash
-   docker compose up -d db
+   docker compose up -d db redis
    ```
 
 2. Start the application (Liquibase builds the schema and seed data on first run):
@@ -130,16 +135,20 @@ docker compose down -v
 mvn test
 ```
 
-Controller and service tests run without a database. Repository, login, and
-concurrency tests run against Postgres (start `db` first) and assert against the
-seed data. `BookingConcurrencyTest` starts two threads that book the same slot at
+Controller and service tests run without a database. Repository, login,
+concurrency, and cache tests run against Postgres and Redis (start `db` and
+`redis` first) and assert against the seed data. `BookingConcurrencyTest` starts two threads that book the same slot at
 the same moment and checks that exactly one succeeds.
 `NotificationDownIntegrationTest` points the gateway at a port where nothing
 listens and checks that a booking still returns 201 and is saved. CI runs the
-same suite against a Postgres service container on every push, then builds the
+same suite against Postgres and Redis service containers on every push, then builds the
 Docker image. `AgentDoubleBookingTest` has two customers confirm the same slot
 through the assistant's `bookSlot` tool at once and checks that the transaction
 still allows only one booking. No test calls Gemini, so CI needs no key.
+`SlotCacheIntegrationTest` checks that a repeated listing comes from Redis and
+that booking, cancelling, and removing a slot each evict it;
+`CacheDownIntegrationTest` points the app at a Redis port where nothing listens
+and checks that `GET /api/slots` still answers from Postgres.
 
 ## Configuration
 
@@ -153,6 +162,7 @@ credentials); `.env.example` lists them.
 | `DB_USERNAME` | `rental` |
 | `DB_PASSWORD` | `rental` |
 | `NOTIFICATION_URL` | `http://localhost:8080` (the mock inside this app) |
+| `REDIS_HOST` | `localhost` |
 | `GEMINI_API_KEY` | `not-set` (AI calls return 503) |
 | `GEMINI_MODEL` | `gemini-3.5-flash-lite` |
 
@@ -179,7 +189,7 @@ src/main/java/com/cmpe172/rental/
 ├── repository/   parameterized SQL over JDBC (NamedParameterJdbcTemplate)
 ├── dto/          API request and response records
 ├── model/        session principal and rows read under a lock
-├── config/       security (browser chain, MCP Basic chain), MCP tools, global exception handling
+├── config/       security (browser chain, MCP Basic chain), Redis cache, MCP tools, global exception handling
 ├── agent/        Spring AI agents: chat assistant + tools, return-due agent, policy knowledge base
 └── notification/ NotificationGateway (timeout, retry, fallback)
     └── mock/     the mock notification service (POST /mock/notifications)
@@ -197,7 +207,7 @@ src/main/resources/db/changelog/
 src/test/java/com/cmpe172/rental/   controller, service, repository, notification, and concurrency tests
 
 Dockerfile                    SPA build → jar build → JRE runtime (non-root)
-docker-compose.yml            PostgreSQL, plus the app with a /health healthcheck
+docker-compose.yml            PostgreSQL, Redis, and the app with a /health healthcheck
 
 frontend/                     React + Vite single-page app
 ├── src/api.js                fetch wrapper (session cookie, CSRF header, error JSON)
@@ -215,7 +225,7 @@ and [docs/concurrency.md](docs/concurrency.md).
 ## Documentation
 
 - [Proposal](docs/proposal.md)
-- [Architecture and distribution boundary](docs/architecture.md)
+- [Architecture, distribution boundary, and caching](docs/architecture.md)
 - [ER diagram](docs/er-diagram.md)
 - [Relational schema](docs/schema.md)
 - [Request flow & Page vs Front Controller](docs/request-flow.md)

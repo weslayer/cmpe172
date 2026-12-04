@@ -14,6 +14,7 @@ message bodies.
 | WARN | A booking attempt timed out waiting for the slot's row lock and is being retried | `BookingService` |
 | WARN | A notification attempt failed and will be retried | `NotificationGateway` |
 | ERROR | A booking gave up after three lock timeouts (the client gets 503) | `BookingService` |
+| WARN | A Redis call failed; the open-slots listing is read from Postgres instead | `LoggingCacheErrorHandler` |
 | ERROR | A notification failed all three attempts, or was rejected with a 4xx | `NotificationGateway` |
 
 Examples captured from the running application. Booking and cancelling, with the
@@ -91,7 +92,9 @@ DOWN in about 5 s rather than 30. Docker Compose calls this endpoint every 10 s,
 so `docker compose ps` shows the app as `healthy` or `unhealthy`.
 
 A down notification service does not make `/health` DOWN. The app still books
-and cancels correctly without it; only the confirmations are lost.
+and cancels correctly without it; only the confirmations are lost. Redis is left
+out for the same reason (`management.health.redis.enabled: false`): without it
+the open-slots listing is read from Postgres, which is slower but still correct.
 
 ## Metrics
 
@@ -128,6 +131,12 @@ From that one meter:
 - **Failed bookings:** `count` for `conflict` plus `failed`.
 - **Average booking latency:** `sum / count` for an outcome; `max` gives the
   slowest recent request.
+
+The Redis cache adds `cache_gets_total{cache="openSlots",result="hit"|"miss"}`
+and `cache_puts_total`, so the hit rate is `hit / (hit + miss)`. Measured against
+the Docker stack with the seed data, a listing served from Redis took about 9 ms
+inside the app and one that missed took about 16 ms (`http_server_requests_seconds`
+for `/api/slots`, 50 requests each).
 
 The endpoint is ready for a Prometheus server to scrape; none is part of this
 project. Spring Boot also publishes JVM, connection-pool, and per-endpoint HTTP
@@ -166,6 +175,21 @@ The lost notification is visible in the logs, with its idempotency key, but it i
 not re-sent. A transactional outbox would be the upgrade if every notification
 must arrive (see [architecture.md](architecture.md#alternatives-considered)).
 
+## Degradation: Redis is down
+
+Measured with `docker compose stop redis` while the app was running:
+
+- `GET /api/slots` still answered 200, read from Postgres, in about 2 s: the
+  cache read and the cache write each wait for the 1 s Redis timeout.
+- Each request logs two WARN lines from `LoggingCacheErrorHandler`
+  (`Cache 'openSlots' failed to get entry ...` and `... failed to put entry ...`).
+- `/health` stayed UP.
+- After `docker compose start redis`, the next request used the cache again with
+  no restart.
+
+A circuit breaker that skips the cache for a while after a failure would remove
+the added 2 s; it is not built here.
+
 ## Docker and CI
 
 ```bash
@@ -173,7 +197,7 @@ docker compose up --build
 ```
 
 This builds the image (SPA, then jar, then JRE runtime as a non-root user) and
-starts Postgres and the app; the site is at <http://localhost:8080>. GitHub
-Actions runs on every push: it starts a Postgres service container, runs
+starts Postgres, Redis, and the app; the site is at <http://localhost:8080>. GitHub
+Actions runs on every push: it starts Postgres and Redis service containers, runs
 `mvn test`, then builds the Docker image, so a broken Dockerfile fails the build
 too.

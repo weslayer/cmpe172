@@ -8,7 +8,7 @@ Equipment-rental booking system, built as a CMPE 172 term project but developed
 under professional engineering discipline. Java 22, Spring Boot 3.4.x, Maven,
 PostgreSQL accessed via **plain JDBC** (`JdbcTemplate` / `NamedParameterJdbcTemplate`
 — no JPA/Hibernate/ORM), Liquibase as the sole schema initializer, Docker Compose
-for local Postgres and for running the whole app (the `Dockerfile` bundles the
+for local Postgres and Redis and for running the whole app (the `Dockerfile` bundles the
 built SPA into the jar). REST API, `DispatcherServlet` as front controller, no
 server-rendered views; the UI is a React + Vite SPA in `frontend/`. Actuator
 serves `/health` and Prometheus `/metrics`.
@@ -100,8 +100,8 @@ that matters (filters, pagination bounds, conflict/error paths).
 ## Commands
 
 ```bash
-docker compose up -d db          # local Postgres
-docker compose up --build        # Postgres + the app image (API + SPA on :8080)
+docker compose up -d db redis    # local Postgres + Redis
+docker compose up --build        # Postgres + Redis + the app image (API + SPA on :8080)
 mvn spring-boot:run              # run the app (Liquibase migrates + seeds on first run)
 mvn test                         # run tests
 mvn -q -DskipTests package       # build only

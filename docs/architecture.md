@@ -23,12 +23,14 @@ flowchart TB
     end
 
     db[("PostgreSQL")]
+    redis[("Redis<br/>open-slots cache")]
     gemini[("Gemini API")]
 
     browser -->|dev: HTML / JS + /api| vite
     vite -->|/api/*| sec
     browser -->|Docker: SPA + /api on :8080| sec
     repo -->|SQL over JDBC| db
+    svc -->|"@Cacheable / @CacheEvict"| redis
     gw -->|HTTP POST, JSON DTO| mock
     agent -->|HTTPS, API key| gemini
 ```
@@ -58,11 +60,12 @@ real external messaging system.
 | Notification boundary | `notification` | `NotificationGateway`, the app's only way to reach the notification service |
 | Mock external service | `notification.mock` | Stand-in messaging system behind `POST /mock/notifications` |
 | AI agents | `agent` | Gemini-driven chat and the scheduled return-due job; tools call the services, never SQL (see [ai-agents.md](ai-agents.md)) |
+| Cache | Redis | Open-slots listing only (Spring Cache); never consulted when booking |
 | Database | PostgreSQL | Tables, constraints, and the double-booking backstop |
 
 DTOs (`dto`) cross the wire, including `NotificationRequest` on the notification
 boundary; `model` holds the session principal and the small records read under a
-lock; `config` holds security and the global exception handler. See
+lock; `config` holds security, the cache setup, and the global exception handler. See
 [request-flow.md](request-flow.md) for a request traced through the layers.
 
 ## Distribution boundary
@@ -165,6 +168,58 @@ backend is involved; the IDs exist for log correlation.
 - The mock accepts requests only from loopback, so it cannot be called from
   outside the container.
 
+## Caching the open-slots listing
+
+```mermaid
+flowchart LR
+    get["GET /api/slots"] --> find["SlotService.findAvailable<br/>@Cacheable(openSlots)"]
+    find -->|hit| redis[("Redis")]
+    find -->|miss: query, then store| db[("PostgreSQL")]
+    writes["BookingTransaction.book / cancel<br/>SlotService.createSlot / removeSlot"] -->|"@CacheEvict, after commit"| redis
+    writes -->|"row lock, insert / update"| db
+```
+
+The open-slots listing is the busiest read in the app, and it runs the most
+expensive query: three tables joined, with a `NOT EXISTS` check against
+appointments, plus a separate count for paging. `SlotService.findAvailable` is
+annotated `@Cacheable("openSlots")`, so Spring Cache looks for the page in Redis
+before running that SQL. The key is the five request parameters (for example
+`openSlots::SimpleKey [1, null, null, 0, 20]`) and the value is the page stored as
+JSON, so it can be read in `redis-cli`. The AI assistant's `findAvailableSlots`
+tool goes through the same method, so it shares the cache.
+
+**Eviction.** Every write that changes what is open evicts the whole cache:
+`BookingTransaction.book` and `cancel`, and the provider's
+`SlotService.createSlot` and `removeSlot`, each carry
+`@CacheEvict(allEntries = true)`. One slot shows up under many keys (unfiltered,
+by equipment, by date, on different pages), and working out exactly which ones
+would cost more than refilling them. The cache manager is transaction-aware, so
+an eviction requested inside one of those transactions runs only after it
+commits. A booking that fails and rolls back evicts nothing.
+
+**Postgres stays the source of truth.** The cache feeds only the listing.
+Booking never reads it: `BookingTransaction.book` locks the slot row and checks
+it in Postgres, and the partial unique index is still the backstop. The worst a
+stale listing can do is show a slot that has just been taken, and booking it
+returns the usual 409.
+
+**How stale it can get.** Each entry lives at most 60 s
+(`spring.cache.redis.time-to-live`). That bounds three cases eviction does not
+cover: a slot whose start time passes while it is cached, a read that began
+before a booking committed and stored its result just after the eviction, and a
+change made outside the services, such as SQL typed into `psql`.
+
+**When Redis is down.** `CacheConfig` installs Spring's
+`LoggingCacheErrorHandler`, so a failed cache call is logged as a WARN and the
+method runs against Postgres as if the cache were empty. The Redis client gives
+up after 1 s, so with Redis stopped a listing took about 2 s (a failed read, then
+a failed write) and still returned 200. Redis is left out of `/health`, because
+losing it costs speed but not correctness. See
+[operations.md](operations.md#degradation-redis-is-down).
+
+**Not cached:** the single-slot check, the assistant's list of alternatives, the
+home summary, and every per-user list. They are either cheap or must be exact.
+
 ## Deployment
 
 ```mermaid
@@ -172,14 +227,16 @@ flowchart LR
     subgraph compose["docker compose"]
         appc["app<br/>image built from Dockerfile<br/>:8080, healthcheck GET /health"]
         dbc[("db<br/>postgres:16<br/>volume rental_pgdata")]
+        redisc[("redis<br/>redis:7, no volume")]
         appc -->|"jdbc:postgresql://db:5432/rental"| dbc
+        appc -->|"redis:6379"| redisc
     end
     user["Browser"] -->|"localhost:8080"| appc
 ```
 
 The Dockerfile has three stages: Node builds the SPA, Maven packages the jar
 with the SPA inside it, and the final stage runs the jar on a JRE as a non-root
-user. Compose starts the app only once Postgres reports healthy, and then
+user. Compose starts the app only once Postgres and Redis report healthy, and then
 probes the app's `/health` endpoint itself. See [operations.md](operations.md)
 for logging, health, metrics, and the failure scenario.
 
