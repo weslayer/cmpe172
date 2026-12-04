@@ -52,6 +52,7 @@ erDiagram
         bigint customer_id FK
         varchar status "BOOKED | CANCELLED | COMPLETED"
         timestamptz created_at
+        timestamptz return_notice_sent_at
     }
 ```
 

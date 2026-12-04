@@ -63,6 +63,7 @@ Table constraints: `CHECK (ends_at > starts_at)` and `UNIQUE (service_id, starts
 | customer_id | bigint | NOT NULL, FK → users(id) |
 | status | varchar(20) | NOT NULL, default BOOKED, CHECK ∈ {BOOKED, CANCELLED, COMPLETED} |
 | created_at | timestamptz | NOT NULL, default now() |
+| return_notice_sent_at | timestamptz | NULL until the return-due agent has sent its reminder (Milestone 4) |
 
 Plus the partial unique index described below. COMPLETED is not written by the
 application: a BOOKED appointment whose slot has already ended is reported as
@@ -126,6 +127,7 @@ index is the backstop rather than the main mechanism. See
 | `002-seed` | `seed.sql` | Sample users, provider, equipment, slots, one appointment |
 | `003-booking-status` | `booking-status.sql` | Statuses become BOOKED / CANCELLED / COMPLETED; the guard index is rebuilt on `status = 'BOOKED'` |
 | `004-seed-m2` | `seed-m2.sql` | Moves the seed slots to September 2027, adds a second customer and a past (completed) rental, and replaces the seed password hash with a real BCrypt hash of `password` |
+| `005-return-notice` | `return-notice.sql` | Adds `appointments.return_notice_sent_at`, so each rental gets one return-due reminder |
 
 Applied changesets are never edited; each schema change is a new changeset.
 
