@@ -262,3 +262,12 @@ The report and the agent architecture diagram live in
 [`deliverables/milestone4/`](deliverables/milestone4/) as
 `CMPE172_Milestone4_Report.docx`, the matching PDF, and `agent-diagram.png`.
 The design it describes is also in [docs/ai-agents.md](docs/ai-agents.md).
+
+## Final deliverables
+
+The final report and its diagrams live in
+[`deliverables/final/`](deliverables/final/) as `CMPE172_Final_Report.docx`,
+the matching PDF, and the use case, architecture, and ER diagrams (PNG and
+SVG). The report combines the four milestone reports and adds the Redis cache,
+which is also described in
+[docs/architecture.md](docs/architecture.md#caching-the-open-slots-listing).
