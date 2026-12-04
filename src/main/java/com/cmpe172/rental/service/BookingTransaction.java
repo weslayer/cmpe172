@@ -6,6 +6,7 @@ import com.cmpe172.rental.model.Slot;
 import com.cmpe172.rental.repository.AppointmentRepository;
 import com.cmpe172.rental.repository.SlotRepository;
 import java.time.OffsetDateTime;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,7 @@ public class BookingTransaction {
 
     // READ COMMITTED: every statement after the lock takes a fresh snapshot, so the booked check sees the winner.
     @Transactional(isolation = Isolation.READ_COMMITTED)
+    @CacheEvict(cacheNames = SlotService.OPEN_SLOTS, allEntries = true)
     public AppointmentDto book(long customerId, long slotId) {
         Slot slot = slots.lock(slotId)
                 .orElseThrow(() -> new NotFoundException("Slot " + slotId + " not found"));
@@ -37,6 +39,7 @@ public class BookingTransaction {
     }
 
     @Transactional
+    @CacheEvict(cacheNames = SlotService.OPEN_SLOTS, allEntries = true)
     public AppointmentDto cancel(long customerId, long appointmentId) {
         Appointment appointment = appointments.lock(appointmentId)
                 .orElseThrow(() -> new NotFoundException("Appointment " + appointmentId + " not found"));

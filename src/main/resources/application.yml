@@ -23,6 +23,19 @@ spring:
     init:
       mode: never
 
+  # Redis behind Spring Cache (only the open-slots listing is cached). Short timeouts so a slow Redis can't stall a request.
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      connect-timeout: 1s
+      timeout: 1s
+
+  # The TTL bounds how long a slot that has already started can stay in a cached listing; stats feed /metrics.
+  cache:
+    redis:
+      time-to-live: 60s
+      enable-statistics: true
+
   jackson:
     serialization:
       write-dates-as-timestamps: false   # emit ISO-8601 strings
@@ -72,6 +85,9 @@ management:
   endpoint:
     health:
       show-components: always   # component statuses (db, disk), no details
+  health:
+    redis:
+      enabled: false   # Redis is only a cache: without it reads fall back to Postgres, so it can't make the app DOWN
   tracing:
     sampling:
       probability: 1.0   # trace every request; with no exporter, spans only feed the log trace IDs

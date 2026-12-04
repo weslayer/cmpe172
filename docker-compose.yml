@@ -1,6 +1,6 @@
 # Local stack for the equipment-rental project.
-#   docker compose up -d db       PostgreSQL only, for running the app with mvn spring-boot:run
-#   docker compose up --build     PostgreSQL plus the app image (API + React UI on :8080)
+#   docker compose up -d db redis   PostgreSQL and Redis, for running the app with mvn spring-boot:run
+#   docker compose up --build       PostgreSQL, Redis, and the app image (API + React UI on :8080)
 # These credentials are non-secret dev defaults only. They match the fallback
 # values in application.yml. Override via a .env file / environment for anything
 # beyond local development.
@@ -22,6 +22,18 @@ services:
       timeout: 5s
       retries: 5
 
+  # Cache for the open-slots listing. Nothing is persisted: Postgres is the source of truth.
+  redis:
+    image: redis:7
+    container_name: rental-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
   app:
     build: .
     container_name: rental-app
@@ -29,12 +41,15 @@ services:
       DB_URL: jdbc:postgresql://db:5432/rental
       DB_USERNAME: rental
       DB_PASSWORD: rental
+      REDIS_HOST: redis
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs   # JSON log lines (with trace IDs) for log tooling
       GEMINI_API_KEY: ${GEMINI_API_KEY:-not-set}   # read from .env; without it the app runs but the AI features answer 503
     ports:
       - "8080:8080"
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/health"]
